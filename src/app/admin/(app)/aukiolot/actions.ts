@@ -17,6 +17,10 @@ function bump() {
   revalidatePath("/admin/aukiolot");
   revalidatePath("/admin");
   revalidatePath("/admin/kalenteri");
+  // Opening hours are rendered into the public site's layout (HairSalon
+  // JSON-LD) and the home page is statically built, so refresh every public
+  // page — otherwise search engines keep the old hours until the next deploy.
+  revalidatePath("/", "layout");
 }
 
 async function ip() {
