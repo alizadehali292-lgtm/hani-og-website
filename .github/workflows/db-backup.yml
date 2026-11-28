@@ -1,0 +1,64 @@
+# Nightly encrypted database backup.
+#
+# Turso's free plan only keeps 24 h of point-in-time restore, so this keeps our
+# own copies: dump the database to SQL, encrypt it with the public certificate
+# in .github/backup-recipient.pem (the private key never leaves Alejandro's
+# keeping), and store it as a workflow artifact for 90 days. The repo is public,
+# so nothing unencrypted is ever uploaded or logged.
+#
+# Needs repo secrets: TURSO_BACKUP_URL (libsql://...) and TURSO_BACKUP_TOKEN
+# (a READ-ONLY Turso token). Restore steps: DEPLOYMENT.md → "Database backups".
+name: db-backup
+
+on:
+  schedule:
+    - cron: "30 1 * * *" # 01:30 UTC daily
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install the database client only
+        run: npm install --no-save --ignore-scripts --no-audit --no-fund @libsql/client@0.8.1
+
+      - name: Dump, encrypt, verify
+        env:
+          DATABASE_URL: ${{ secrets.TURSO_BACKUP_URL }}
+          TURSO_AUTH_TOKEN: ${{ secrets.TURSO_BACKUP_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${DATABASE_URL}" ] || [ -z "${TURSO_AUTH_TOKEN}" ]; then
+            echo "::error::TURSO_BACKUP_URL / TURSO_BACKUP_TOKEN secrets are not set"; exit 1
+          fi
+          umask 077
+          stamp=$(date -u +%Y-%m-%dT%H%MZ)
+          plain="$RUNNER_TEMP/hani-db-$stamp.sql"
+          node scripts/db-backup.mjs "$plain"
+          gzip -9 "$plain"
+          openssl cms -encrypt -binary -aes256 -in "$plain.gz" \
+            -out "$RUNNER_TEMP/hani-db-$stamp.sql.gz.cms" -outform DER .github/backup-recipient.pem
+          shred -u "$plain.gz"
+          ls -l "$RUNNER_TEMP"/hani-db-*.cms
+          echo "STAMP=$stamp" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hani-db-${{ env.STAMP }}
+          path: ${{ runner.temp }}/hani-db-*.sql.gz.cms
+          retention-days: 90
+          if-no-files-found: error

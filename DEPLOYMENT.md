@@ -172,3 +172,31 @@ Wiring: `gh secret set CRON_SECRET` + `gh variable set SITE_URL`, and set the
   engine only honours `bufferAfterMinutes`. Leave prep gaps at 0, or wire
   `bufferBeforeMinutes` into `getDayAvailability` + the `create.ts`/`mutations.ts`
   conflict windows together.
+
+## Database backups
+
+Turso's free plan keeps only **24 hours** of point-in-time restore, so
+`.github/workflows/db-backup.yml` makes its own copy every night (01:30 UTC):
+`scripts/db-backup.mjs` dumps every table to SQL, the dump is gzipped and
+**encrypted** with the public certificate `.github/backup-recipient.pem`, and
+stored as a workflow artifact for 90 days. The repo is public, so nothing
+unencrypted is uploaded. The weekly `keepalive` workflow keeps the schedule
+from being auto-disabled.
+
+**Setup (once):**
+1. Turso dashboard → the database → create a **read-only** token.
+2. `gh secret set TURSO_BACKUP_URL` (the `libsql://…` URL) and
+   `gh secret set TURSO_BACKUP_TOKEN` (the read-only token). Both prompt for the
+   value, so it never lands in shell history.
+3. The private key is in `~/.hani-backup-key/backup-private-key.pem` on
+   Alejandro's Mac. **Copy it into a password manager too** — without it the
+   backups cannot be opened.
+
+**Restore:**
+```bash
+gh run download <run-id> -R alizadehali292-lgtm/hani-og-website   # or download the artifact in the browser
+openssl cms -decrypt -binary -inform DER -in hani-db-*.sql.gz.cms \
+  -inkey ~/.hani-backup-key/backup-private-key.pem -out backup.sql.gz
+gunzip backup.sql.gz && sqlite3 restored.db < backup.sql   # inspect locally
+# To put it back into Turso (replaces data — check first): turso db shell <db> < backup.sql
+```
