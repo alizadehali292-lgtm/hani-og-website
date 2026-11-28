@@ -28,7 +28,7 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          for wf in keep-warm.yml cron-notifications.yml keepalive.yml; do
+          for wf in keep-warm.yml cron-notifications.yml db-backup.yml keepalive.yml; do
             gh api -X PUT "repos/$REPO/actions/workflows/$wf/enable"
             echo "$wf: enabled"
           done
