@@ -1,11 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { Star } from "lucide-react";
+import { TIMMA_RATING, timmaRatingLabels } from "@/content/timma-rating";
 
 export const metadata: Metadata = {
   alternates: { canonical: "/" },
 };
 
 export default function HomePage() {
+  const rating = timmaRatingLabels();
   return (
     <>
       <section className="mx-auto max-w-6xl px-5 pt-20 pb-16 sm:px-8 sm:pt-28">
@@ -33,6 +36,21 @@ export default function HomePage() {
             Katso palvelut &amp; hinnat
           </Link>
         </div>
+        <p className="mt-5 flex flex-wrap items-center gap-x-2 text-sm text-ink-soft">
+          <a
+            href={TIMMA_RATING.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="group inline-flex min-h-11 items-center gap-2 hover:text-ink"
+          >
+            <Star className="size-4 fill-clay text-clay" aria-hidden />
+            <span className="font-medium text-ink">{rating.score}</span>
+            <span className="underline decoration-line-strong underline-offset-4 group-hover:decoration-ink">
+              {rating.count}
+            </span>
+          </a>
+          <span className="text-xs text-ink-faint">({rating.checkedOn})</span>
+        </p>
       </section>
 
       <section className="border-y border-line bg-card">
